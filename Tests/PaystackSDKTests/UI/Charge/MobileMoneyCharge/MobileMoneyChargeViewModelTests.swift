@@ -77,6 +77,7 @@ final class MobileMoneyChargeViewModelTests: XCTestCase {
                                                   domain: .live,
                                                   merchantName: "Test Merchant",
                                                   publicEncryptionKey: "test_encryption_key",
+                                                  encryption: .example,
                                                   reference: "test_reference",
                                                   transactionId: expectedTransactionId,
                                                   channelOptions: .example)

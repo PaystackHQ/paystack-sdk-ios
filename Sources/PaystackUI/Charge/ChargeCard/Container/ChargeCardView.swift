@@ -17,18 +17,18 @@ struct ChargeCardView: View {
         case .loading(let message):
             LoadingView(message: message)
 
-        case .cardDetails(let amount, let encryptionKey):
+        case .cardDetails(let amount, let encryption):
             CardDetailsView(amountDetails: amount,
-                            encryptionKey: encryptionKey,
+                            encryption: encryption,
                             chargeCardContainer: viewModel)
 
-        case .testModeCardSelection(let amount, let encryptionKey):
+        case .testModeCardSelection(let amount, let encryption):
             TestModeCardSelectionView(amountDetails: amount,
-                                      encryptionKey: encryptionKey,
+                                      encryption: encryption,
                                       chargeCardContainer: viewModel)
 
-        case .pin(let encryptionKey):
-            CardPinView(encryptionKey: encryptionKey,
+        case .pin(let encryption):
+            CardPinView(encryption: encryption,
                         chargeCardContainer: viewModel)
 
         case .phoneNumber(let displayMessage):

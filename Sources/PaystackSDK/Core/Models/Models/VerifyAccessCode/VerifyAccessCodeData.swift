@@ -15,6 +15,8 @@ public struct VerifyAccessCodeData: Decodable {
     public var merchantChannelSettings: MerchantChannelSettings?
     public var publicEncryptionKey: String
 
+    public var encryption: EncryptionKey
+
     public var supportedBanks: [SupportedBank]?
 
     public init(id: Int?, email: String, amount: Decimal, reference: String, accessCode: String,
@@ -22,6 +24,7 @@ public struct VerifyAccessCodeData: Decodable {
                 currency: String, channels: [Channel], channelOptions: ChannelOptions,
                 merchantChannelSettings: MerchantChannelSettings? = nil,
                 publicEncryptionKey: String,
+                encryption: EncryptionKey,
                 supportedBanks: [SupportedBank]? = nil) {
         self.id = id
         self.email = email
@@ -36,6 +39,7 @@ public struct VerifyAccessCodeData: Decodable {
         self.channelOptions = channelOptions
         self.merchantChannelSettings = merchantChannelSettings
         self.publicEncryptionKey = publicEncryptionKey
+        self.encryption = encryption
         self.supportedBanks = supportedBanks
     }
 }

@@ -19,10 +19,10 @@ class ChargeCardViewModel: ObservableObject, @MainActor ChargeCardContainer {
         self.chargeContainer = chargeContainer
         self.repository = repository
         let amountDetails = transactionDetails.amountCurrency
-        let encryptionKey = transactionDetails.publicEncryptionKey
+        let encryption = transactionDetails.encryption
         self.chargeCardState = transactionDetails.domain == .live ?
-            .cardDetails(amount: amountDetails, encryptionKey: encryptionKey) :
-            .testModeCardSelection(amount: amountDetails, encryptionKey: encryptionKey)
+            .cardDetails(amount: amountDetails, encryption: encryption) :
+            .testModeCardSelection(amount: amountDetails, encryption: encryption)
     }
 
     var accessCode: String {
@@ -35,12 +35,12 @@ class ChargeCardViewModel: ObservableObject, @MainActor ChargeCardContainer {
 
     func restartCardPayment() {
         chargeCardState = .cardDetails(amount: transactionDetails.amountCurrency,
-                                       encryptionKey: transactionDetails.publicEncryptionKey)
+                                       encryption: transactionDetails.encryption)
     }
 
     func switchToTestModeCardSelection() {
         chargeCardState = .testModeCardSelection(amount: transactionDetails.amountCurrency,
-                                                 encryptionKey: transactionDetails.publicEncryptionKey)
+                                                 encryption: transactionDetails.encryption)
     }
 
     @MainActor
@@ -56,7 +56,7 @@ class ChargeCardViewModel: ObservableObject, @MainActor ChargeCardContainer {
         case .sendOtp:
             chargeCardState = .otp(displayMessage: displayText)
         case .sendPin:
-            chargeCardState = .pin(encryptionKey: transactionDetails.publicEncryptionKey)
+            chargeCardState = .pin(encryption: transactionDetails.encryption)
         case .success:
             chargeContainer.processSuccessfulTransaction(details: transactionDetails)
         case .failed:
@@ -74,6 +74,9 @@ class ChargeCardViewModel: ObservableObject, @MainActor ChargeCardContainer {
     @MainActor
     func displayTransactionError(_ error: ChargeError) {
         Logger.error("Displaying error: %@", arguments: error.localizedDescription)
+        if let encryptionError = error.cause as? PSK2EncryptionError {
+            Logger.error("PSK2 encryption failed: %@", arguments: String(describing: encryptionError))
+        }
         chargeCardState = .error(error)
     }
 

@@ -1,4 +1,5 @@
 import XCTest
+import PaystackCore
 @testable import PaystackUI
 
 final class ChargeCardViewModelTests: PSTestCase {
@@ -22,7 +23,7 @@ final class ChargeCardViewModelTests: PSTestCase {
         serviceUnderTest.restartCardPayment()
         XCTAssertEqual(serviceUnderTest.chargeCardState,
                        .cardDetails(amount: mockTransactionDetails.amountCurrency,
-                                    encryptionKey: mockTransactionDetails.publicEncryptionKey))
+                                    encryption: mockTransactionDetails.encryption))
     }
 
     func testInitialStateIsSetToCardDetailsInLiveMode() {
@@ -32,13 +33,14 @@ final class ChargeCardViewModelTests: PSTestCase {
                                                          paymentChannels: [], domain: .live,
                                                          merchantName: "Test Merchant",
                                                          publicEncryptionKey: "test_encryption_key",
+                                                         encryption: .example,
                                                          reference: "test_reference", channelOptions: .example)
         serviceUnderTest = ChargeCardViewModel(transactionDetails: transactionDetails,
                                                chargeContainer: mockChargeContainer,
                                                repository: mockRepository)
         XCTAssertEqual(serviceUnderTest.chargeCardState,
                        .cardDetails(amount: transactionDetails.amountCurrency,
-                                    encryptionKey: transactionDetails.publicEncryptionKey))
+                                    encryption: transactionDetails.encryption))
     }
 
     func testInitialStateIsSetToTestModeCardSelectionInTestMode() {
@@ -48,13 +50,14 @@ final class ChargeCardViewModelTests: PSTestCase {
                                                          paymentChannels: [], domain: .test,
                                                          merchantName: "Test Merchant",
                                                          publicEncryptionKey: "test_encryption_key",
+                                                         encryption: .example,
                                                          reference: "test_reference", channelOptions: .example)
         serviceUnderTest = ChargeCardViewModel(transactionDetails: transactionDetails,
                                                chargeContainer: mockChargeContainer,
                                                repository: mockRepository)
         XCTAssertEqual(serviceUnderTest.chargeCardState,
                        .testModeCardSelection(amount: transactionDetails.amountCurrency,
-                                              encryptionKey: transactionDetails.publicEncryptionKey))
+                                              encryption: transactionDetails.encryption))
     }
 
     func testInTestModeReturnsTrueIfDomainIsTest() {
@@ -64,6 +67,7 @@ final class ChargeCardViewModelTests: PSTestCase {
                                                          paymentChannels: [], domain: .test,
                                                          merchantName: "Test Merchant",
                                                          publicEncryptionKey: "test_encryption_key",
+                                                         encryption: .example,
                                                          reference: "test_reference", channelOptions: .example)
         serviceUnderTest = ChargeCardViewModel(transactionDetails: transactionDetails,
                                                chargeContainer: mockChargeContainer,
@@ -78,6 +82,7 @@ final class ChargeCardViewModelTests: PSTestCase {
                                                          paymentChannels: [], domain: .live,
                                                          merchantName: "Test Merchant",
                                                          publicEncryptionKey: "test_encryption_key",
+                                                         encryption: .example,
                                                          reference: "test_reference", channelOptions: .example)
         serviceUnderTest = ChargeCardViewModel(transactionDetails: transactionDetails,
                                                chargeContainer: mockChargeContainer,
@@ -92,11 +97,12 @@ final class ChargeCardViewModelTests: PSTestCase {
                                                          paymentChannels: [], domain: .live,
                                                          merchantName: "Test Merchant",
                                                          publicEncryptionKey: "test_encryption_key",
+                                                         encryption: .example,
                                                          reference: "test_reference", channelOptions: .example)
         serviceUnderTest.switchToTestModeCardSelection()
         XCTAssertEqual(serviceUnderTest.chargeCardState,
                        .testModeCardSelection(amount: transactionDetails.amountCurrency,
-                                              encryptionKey: transactionDetails.publicEncryptionKey))
+                                              encryption: transactionDetails.encryption))
     }
 
     func testProcessResponseWithAddressStatusSetsStateToAddressAndFetchesAddreses() async {
@@ -160,7 +166,7 @@ final class ChargeCardViewModelTests: PSTestCase {
         let pinResponse = ChargeCardTransaction(status: .sendPin)
         await serviceUnderTest.processTransactionResponse(pinResponse)
         XCTAssertEqual(serviceUnderTest.chargeCardState,
-            .pin(encryptionKey: "test_encryption_key"))
+            .pin(encryption: .example))
     }
 
     func testProcessResponseWithSuccessStatusCallsChargeContainerToUpdateStatus() async {
@@ -195,6 +201,7 @@ final class ChargeCardViewModelTests: PSTestCase {
                                                          paymentChannels: [], domain: .test,
                                                          merchantName: "Test Merchant",
                                                          publicEncryptionKey: "test_encryption_key",
+                                                         encryption: .example,
                                                          reference: "test_reference",
                                                          transactionId: expectedTransactionId, channelOptions: .example)
 
@@ -214,6 +221,7 @@ final class ChargeCardViewModelTests: PSTestCase {
                                                          paymentChannels: [], domain: .test,
                                                          merchantName: "Test Merchant",
                                                          publicEncryptionKey: "test_encryption_key",
+                                                         encryption: .example,
                                                          reference: "test_reference",
                                                          transactionId: expectedTransactionId, channelOptions: .example)
 
@@ -232,6 +240,7 @@ final class ChargeCardViewModelTests: PSTestCase {
                                                          paymentChannels: [], domain: .test,
                                                          merchantName: "Test Merchant",
                                                          publicEncryptionKey: "test_encryption_key",
+                                                         encryption: .example,
                                                          reference: "test_reference", channelOptions: .example)
 
         serviceUnderTest.transactionDetails = transactionDetails
@@ -259,6 +268,22 @@ final class ChargeCardViewModelTests: PSTestCase {
         await serviceUnderTest.displayTransactionError(error)
         XCTAssertEqual(serviceUnderTest.chargeCardState, .error(error))
     }
+
+    func testCardAndPinStepsUseTheSameKeyFromTheVerifyResponse() async {
+        let transactionKey = EncryptionKey(keyId: "transaction_key_id", publicKey: "TRANSACTION_PUBLIC_KEY")
+        var transactionDetails = VerifyAccessCode.example
+        transactionDetails.domain = .live
+        transactionDetails.encryption = transactionKey
+        serviceUnderTest = ChargeCardViewModel(transactionDetails: transactionDetails,
+                                               chargeContainer: mockChargeContainer,
+                                               repository: mockRepository)
+
+        XCTAssertEqual(serviceUnderTest.chargeCardState,
+                       .cardDetails(amount: transactionDetails.amountCurrency, encryption: transactionKey))
+
+        await serviceUnderTest.processTransactionResponse(ChargeCardTransaction(status: .sendPin))
+        XCTAssertEqual(serviceUnderTest.chargeCardState, .pin(encryption: transactionKey))
+    }
 }
 
 extension ChargeCardState: Equatable {
@@ -268,8 +293,8 @@ extension ChargeCardState: Equatable {
             return first == second
         case (.testModeCardSelection(let first), testModeCardSelection(let second)):
             return first == second
-        case (.pin, .pin):
-            return true
+        case (.pin(let first), .pin(let second)):
+            return first == second
         case (.phoneNumber(let first), .phoneNumber(let second)):
             return first == second
         case (.otp(let first), .otp(let second)):

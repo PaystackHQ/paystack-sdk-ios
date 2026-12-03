@@ -9,10 +9,10 @@ struct ChargeCardRepositoryImplementation: ChargeCardRepository {
         self.paystack = PaystackContainer.instance.retrieve()
     }
 
-    func submitCardDetails(_ card: CardCharge, publicEncryptionKey: String,
+    func submitCardDetails(_ card: CardCharge, encryption: EncryptionKey,
                            accessCode: String) async throws -> ChargeCardTransaction {
         let response = try await paystack.chargeCard(card,
-                                                     publicEncryptionKey: publicEncryptionKey,
+                                                     encryption: encryption,
                                                      accessCode: accessCode).async()
         return ChargeCardTransaction.from(response)
     }
@@ -41,10 +41,10 @@ struct ChargeCardRepositoryImplementation: ChargeCardRepository {
         return ChargeCardTransaction.from(response)
     }
 
-    func submitPin(_ pin: String, publicEncryptionKey: String,
+    func submitPin(_ pin: String, encryption: EncryptionKey,
                    accessCode: String) async throws -> ChargeCardTransaction {
         let response = try await paystack.authenticateCharge(withPin: pin,
-                                                             publicEncryptionKey: publicEncryptionKey,
+                                                             encryption: encryption,
                                                              accessCode: accessCode).async()
         return ChargeCardTransaction.from(response)
     }

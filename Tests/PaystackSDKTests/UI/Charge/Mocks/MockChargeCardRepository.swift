@@ -9,19 +9,19 @@ class MockChargeCardRepository: ChargeCardRepository {
     var expectedErrorResponse: Error?
 
     var cardDetailsSubmitted: (card: CardCharge?, accessCode: String,
-                               publicEncryptionKey: String) = (nil, "", "")
+                               encryption: EncryptionKey?) = (nil, "", nil)
     var birthdaySubmitted: (birthday: Date?, accessCode: String) = (nil, "")
     var phoneSubmitted: (phone: String, accessCode: String) = ("", "")
     var otpSubmitted: (otp: String, accessCode: String) = ("", "")
     var addressSubmitted: (address: Address?, accessCode: String) = (nil, "")
     var pinSubmitted: (pin: String, accessCode: String,
-                       publicEncryptionKey: String) = ("", "", "")
+                       encryption: EncryptionKey?) = ("", "", nil)
     var redirectTranactionId: Int?
     var pendingChargeAccessCode: String?
 
-    func submitCardDetails(_ card: CardCharge, publicEncryptionKey: String,
+    func submitCardDetails(_ card: CardCharge, encryption: EncryptionKey,
                            accessCode: String) async throws -> ChargeCardTransaction {
-        cardDetailsSubmitted = (card, accessCode, publicEncryptionKey)
+        cardDetailsSubmitted = (card, accessCode, encryption)
         return try await mockedResponse()
     }
 
@@ -45,9 +45,9 @@ class MockChargeCardRepository: ChargeCardRepository {
         return try await mockedResponse()
     }
 
-    func submitPin(_ pin: String, publicEncryptionKey: String,
+    func submitPin(_ pin: String, encryption: EncryptionKey,
                    accessCode: String) async throws -> ChargeCardTransaction {
-        pinSubmitted = (pin, accessCode, publicEncryptionKey)
+        pinSubmitted = (pin, accessCode, encryption)
         return try await mockedResponse()
     }
 

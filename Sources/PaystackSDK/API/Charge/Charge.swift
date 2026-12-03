@@ -20,12 +20,31 @@ public extension Paystack {
         return service.postSubmitOtp(request)
     }
 
+    /// Continues the Charge flow by authenticating a user with a Pin.
+    ///
+    /// The PIN is encrypted with the PSK2 scheme (RSA-OAEP with SHA-256) and sent as `PSK2.<key_id>.<ciphertext>`.
+    /// - Parameters:
+    ///   - pin: The user's card pin
+    ///   - encryption: The ``EncryptionKey`` returned as ``VerifyAccessCodeData/encryption`` for this transaction.
+    ///     It must be the same key used to charge the card in this transaction; never persist or reuse it.
+    ///   - accessCode: The access code for the current transaction
+    /// - Returns: A ``Service`` with the results of the authentication
+    /// - Throws: ``PSK2EncryptionError`` if the PIN could not be encrypted
+    func authenticateCharge(withPin pin: String,
+                            encryption: EncryptionKey,
+                            accessCode: String) throws -> Service<ChargeResponse> {
+        let encryptedPin = try PSK2Cipher(encryptionKey: encryption).encrypt(text: pin)
+        let request = SubmitPinRequest(pin: encryptedPin, accessCode: accessCode)
+        return service.postSubmitPin(request)
+    }
+
     /// Continues the Charge flow by authenticating a user with a Pin
     /// - Parameters:
     ///   - pin: The user's card pin
     ///   - publicEncryptionKey: The public encryption key that will be used, this would be returned as part of ``VerifyAccessCodeResponse``
     ///   - accessCode: The access code for the current transaction
     /// - Returns: A ``Service`` with the results of the authentication
+    @available(*, deprecated, message: "Use authenticateCharge(withPin:encryption:accessCode:) with VerifyAccessCodeData.encryption")
     func authenticateCharge(withPin pin: String,
                             publicEncryptionKey: String,
                             accessCode: String) throws -> Service<ChargeResponse> {

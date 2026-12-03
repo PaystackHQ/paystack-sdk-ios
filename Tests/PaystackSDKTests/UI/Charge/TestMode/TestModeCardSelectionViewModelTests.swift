@@ -7,7 +7,7 @@ final class TestModeCardSelectionViewModelTests: XCTestCase {
     var serviceUnderTest: TestModeCardSelectionViewModel!
     var mockAmountCurrency = AmountCurrency(amount: 10000, currency: "USD")
     var mockChargeCardContainer: MockChargeCardContainer!
-    var mockEncryptionKey = "MOCK_ENCRYPTION_KEY"
+    var mockEncryptionKey = EncryptionKey(keyId: "mock_key_id", publicKey: "MOCK_PUBLIC_KEY")
     var mockRepository: MockChargeCardRepository!
 
     override func setUpWithError() throws {
@@ -15,7 +15,7 @@ final class TestModeCardSelectionViewModelTests: XCTestCase {
         mockChargeCardContainer = MockChargeCardContainer()
         mockRepository = MockChargeCardRepository()
         serviceUnderTest = TestModeCardSelectionViewModel(amountDetails: mockAmountCurrency,
-                                                          encryptionKey: mockEncryptionKey,
+                                                          encryption: mockEncryptionKey,
                                                           chargeCardContainer: mockChargeCardContainer,
                                                           repository: mockRepository)
     }
@@ -47,6 +47,7 @@ final class TestModeCardSelectionViewModelTests: XCTestCase {
                                       expiryYear: TestCard.success.expiryYear)
 
         XCTAssertEqual(mockRepository.cardDetailsSubmitted.card, expectedCard)
+        XCTAssertEqual(mockRepository.cardDetailsSubmitted.encryption, mockEncryptionKey)
         XCTAssertEqual(mockChargeCardContainer.transactionResponse, .example)
     }
 

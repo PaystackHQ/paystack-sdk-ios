@@ -11,6 +11,7 @@ struct VerifyAccessCode: Equatable {
     var domain: Domain
     var merchantName: String
     var publicEncryptionKey: String
+    var encryption: EncryptionKey
     var reference: String
     var transactionId: Int?
     var channelOptions: PaystackUI.ChannelOptions?
@@ -34,6 +35,7 @@ extension VerifyAccessCode {
                          domain: response.data.domain,
                          merchantName: response.data.merchantName,
                          publicEncryptionKey: response.data.publicEncryptionKey,
+                         encryption: response.data.encryption,
                          reference: response.data.reference,
                          transactionId: response.data.id,
                          channelOptions: PaystackUI.ChannelOptions.from(response.data.channelOptions),
@@ -41,6 +43,12 @@ extension VerifyAccessCode {
                          supportedBanks: response.data.supportedBanks)
     }
 
+}
+
+extension EncryptionKey {
+    static var example: Self {
+        .init(keyId: "example_key_id", publicKey: "example_public_key")
+    }
 }
 
 extension VerifyAccessCode {
@@ -53,6 +61,7 @@ extension VerifyAccessCode {
               domain: .test,
               merchantName: "Test Merchant",
               publicEncryptionKey: "test_encryption_key",
+              encryption: .example,
               reference: "test_reference",
               channelOptions: PaystackUI.ChannelOptions.example)
     }

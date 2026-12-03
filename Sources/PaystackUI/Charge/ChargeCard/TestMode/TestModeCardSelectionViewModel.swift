@@ -4,7 +4,7 @@ import PaystackCore
 class TestModeCardSelectionViewModel: ObservableObject {
 
     var amountDetails: AmountCurrency
-    var encryptionKey: String
+    var encryption: EncryptionKey
     var chargeCardContainer: ChargeCardContainer
     var repository: ChargeCardRepository
 
@@ -12,11 +12,11 @@ class TestModeCardSelectionViewModel: ObservableObject {
     var testCard: TestCard?
 
     init(amountDetails: AmountCurrency,
-         encryptionKey: String,
+         encryption: EncryptionKey,
          chargeCardContainer: ChargeCardContainer,
          repository: ChargeCardRepository = ChargeCardRepositoryImplementation()) {
         self.amountDetails = amountDetails
-        self.encryptionKey = encryptionKey
+        self.encryption = encryption
         self.chargeCardContainer = chargeCardContainer
         self.repository = repository
     }
@@ -39,7 +39,7 @@ class TestModeCardSelectionViewModel: ObservableObject {
                                   expiryYear: testCard.expiryYear)
 
             let authenticationResult = try await repository.submitCardDetails(
-                card, publicEncryptionKey: encryptionKey, accessCode: chargeCardContainer.accessCode)
+                card, encryption: encryption, accessCode: chargeCardContainer.accessCode)
             await chargeCardContainer.processTransactionResponse(authenticationResult)
         } catch {
             let error = ChargeError(error: error)
