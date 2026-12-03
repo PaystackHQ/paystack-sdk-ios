@@ -1,4 +1,5 @@
 import SwiftUI
+import PaystackCore
 
 @available(iOS 14.0, *)
 struct TestModeCardSelectionView: View {
@@ -7,12 +8,12 @@ struct TestModeCardSelectionView: View {
     var viewModel: TestModeCardSelectionViewModel
 
     init(amountDetails: AmountCurrency,
-         encryptionKey: String,
+         encryption: EncryptionKey,
          chargeCardContainer: ChargeCardContainer) {
         self._viewModel = StateObject(
             wrappedValue: TestModeCardSelectionViewModel(
                 amountDetails: amountDetails,
-                encryptionKey: encryptionKey,
+                encryption: encryption,
                 chargeCardContainer: chargeCardContainer))
     }
 
@@ -61,7 +62,7 @@ struct TestModeCardSelectionView_Previews: PreviewProvider {
         TestModeCardSelectionView(
             amountDetails: .init(amount: 10000,
                                  currency: "USD"),
-            encryptionKey: "test_encryption_key",
+            encryption: .example,
             chargeCardContainer: ChargeCardViewModel(
                 transactionDetails: .example,
                 chargeContainer: ChargeViewModel(accessCode: "access_code")))

@@ -55,6 +55,11 @@ extension MockServiceExecutor {
         return self
     }
 
+    func expectRequest(_ predicate: @escaping (URLRequest) -> Bool) -> Self {
+        serviceExpectations.append(predicate)
+        return self
+    }
+
     func andReturn(json filename: String) {
         let bundle = Bundle.module
         let url = bundle.url(forResource: filename, withExtension: "json")

@@ -1,10 +1,11 @@
 import Foundation
+import PaystackCore
 
 enum ChargeCardState {
     case loading(message: String? = nil)
-    case cardDetails(amount: AmountCurrency, encryptionKey: String)
-    case testModeCardSelection(amount: AmountCurrency, encryptionKey: String)
-    case pin(encryptionKey: String)
+    case cardDetails(amount: AmountCurrency, encryption: EncryptionKey)
+    case testModeCardSelection(amount: AmountCurrency, encryption: EncryptionKey)
+    case pin(encryption: EncryptionKey)
     case phoneNumber(displayMessage: String?)
     case otp(displayMessage: String?)
     case address(states: [String], displayMessage: String?)

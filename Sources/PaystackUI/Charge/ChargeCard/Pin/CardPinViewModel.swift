@@ -1,4 +1,5 @@
 import Foundation
+import PaystackCore
 
 class CardPinViewModel: ObservableObject {
 
@@ -8,14 +9,14 @@ class CardPinViewModel: ObservableObject {
     @Published
     var showLoading = false
 
-    var encryptionKey: String
+    var encryption: EncryptionKey
     var chargeCardContainer: ChargeCardContainer
     var repository: ChargeCardRepository
 
-    init(encryptionKey: String,
+    init(encryption: EncryptionKey,
          chargeCardContainer: ChargeCardContainer,
          repository: ChargeCardRepository = ChargeCardRepositoryImplementation()) {
-        self.encryptionKey = encryptionKey
+        self.encryption = encryption
         self.chargeCardContainer = chargeCardContainer
         self.repository = repository
     }
@@ -24,7 +25,7 @@ class CardPinViewModel: ObservableObject {
         showLoading = true
         do {
             let authenticationResult = try await repository.submitPin(
-                pinText, publicEncryptionKey: encryptionKey, accessCode: chargeCardContainer.accessCode)
+                pinText, encryption: encryption, accessCode: chargeCardContainer.accessCode)
             await chargeCardContainer.processTransactionResponse(authenticationResult)
         } catch {
             let error = ChargeError(error: error)

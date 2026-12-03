@@ -11,6 +11,10 @@
     "domain": "test",
     "currency": "NGN",
     "public_encryption_key": "test_encryption_key",
+    "encryption": {
+      "key_id": "6b9a3588",
+      "public_key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA7+MoqXzyeSCJBGoFbrbavN4/C9bjGp0fcWC5j6jT/zlQPLoh5btnsuUsxrKefDaC+87n+9L4tOndJdd+lFRTOySIgvjJyByc4eCVN9kqbFs0BAVvoy5beUh++eVXa0kCia3X1UFGMdR9UcGZ8MEQjJ8MLSNwKvckYuAUDVQVOa06sgE2lsCCCBii4DG4cJmO+U9Er1qQdD66SrCLNaOozw2I5504ZJXzvTcM6vZ9Jr359T2wB/VOwE1AFGC4V/C0TZ0shhFV52HUhCZPhg9FP5FDddG2N24LYSqv2XaJnPv5WpFPRvUZhcb/xZFrPjj5TLjjJb3jPKVhMBJCw0dk9QIDAQAB"
+    },
     "channels": [
       "card",
       "qr",

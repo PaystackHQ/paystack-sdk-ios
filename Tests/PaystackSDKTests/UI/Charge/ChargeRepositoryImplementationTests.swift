@@ -41,6 +41,8 @@ final class ChargeRepositoryImplementationTests: PSTestCase {
                                               domain: .test,
                                               merchantName: "Test Merchant",
                                               publicEncryptionKey: "test_encryption_key",
+                                              encryption: EncryptionKey(keyId: "6b9a3588",
+                                                                         publicKey: PSK2CipherTests.publicKey),
                                               reference: "203520101",
                                               channelOptions: expectedChannelOptions,
                                               merchantChannelSettings: expectedMerchantSettings,

@@ -1,4 +1,5 @@
 import SwiftUI
+import PaystackCore
 
 @available(iOS 14.0, *)
 struct CardPinView: View {
@@ -6,9 +7,9 @@ struct CardPinView: View {
     @StateObject
     var viewModel: CardPinViewModel
 
-    init(encryptionKey: String, chargeCardContainer: ChargeCardContainer) {
+    init(encryption: EncryptionKey, chargeCardContainer: ChargeCardContainer) {
         self._viewModel = StateObject(wrappedValue: CardPinViewModel(
-            encryptionKey: encryptionKey, chargeCardContainer: chargeCardContainer))
+            encryption: encryption, chargeCardContainer: chargeCardContainer))
     }
 
     var body: some View {
@@ -50,7 +51,7 @@ struct CardPinView: View {
 @available(iOS 14.0, *)
 struct CardPinView_Previews: PreviewProvider {
     static var previews: some View {
-        CardPinView(encryptionKey: "test_encryption_key",
+        CardPinView(encryption: .example,
                     chargeCardContainer: ChargeCardViewModel(
             transactionDetails: .example,
             chargeContainer: ChargeViewModel(accessCode: "access_code")))
