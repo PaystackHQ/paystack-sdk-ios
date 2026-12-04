@@ -7,6 +7,9 @@ struct BankTransferTakingLongerView: View {
     let onGetHelp: () -> Void
     let onBackToAccountNumber: () -> Void
     let onChangePaymentMethod: () -> Void
+    var inlineBanner: String?
+    var isCheckingStatus: Bool = false
+    var onCheckPaymentStatus: () -> Void = {}
 
     var body: some View {
         VStack(spacing: .triplePadding) {
@@ -21,6 +24,14 @@ struct BankTransferTakingLongerView: View {
 
             Button("Get help", action: onGetHelp)
                 .buttonStyle(PrimaryButtonStyle(showLoading: false))
+
+            if let inlineBanner {
+                InlineBannerView(text: inlineBanner)
+            }
+
+            Button("Check payment status", action: onCheckPaymentStatus)
+                .buttonStyle(SecondaryButtonStyle(showLoading: isCheckingStatus))
+                .disabled(isCheckingStatus)
 
             Button("Back to account number", action: onBackToAccountNumber)
                 .foregroundColor(.contentSecondary)

@@ -11,6 +11,9 @@ class BankTransferViewModel: ObservableObject {
 
     static var failedFallbackMessage = "Something went wrong"
 
+    static var checkPendingFallbackMessage =
+        "We couldn't confirm your payment yet — please try again in a moment"
+
     let chargeContainer: ChargeContainer
     let repository: BankTransferRepository
     let transactionDetails: VerifyAccessCode
@@ -21,6 +24,12 @@ class BankTransferViewModel: ObservableObject {
 
     @Published
     var confirmationElapsedSeconds: Int = 0
+
+    @Published
+    var isCheckingStatus = false
+
+    @Published
+    var inlineBanner: String?
 
     private var confirmationTimerTask: Task<Void, Never>?
     private var pusherTask: Task<Void, Never>?
@@ -79,6 +88,7 @@ class BankTransferViewModel: ObservableObject {
     @MainActor
     func userTappedBackToAccountNumber() {
         guard let details = currentDetails else { return }
+        inlineBanner = nil
         confirmationTimerTask?.cancel()
         confirmationTimerTask = nil
         confirmationElapsedSeconds = 0
@@ -89,6 +99,33 @@ class BankTransferViewModel: ObservableObject {
     func userTappedChangePaymentMethod() {
         cancelTimers()
         chargeContainer.restartFromChannelSelection()
+    }
+
+    @MainActor
+    func userTappedCheckPaymentStatus() async {
+        switch state {
+        case .confirmingPayment, .takingLongerThanExpected:
+            break
+        default:
+            return
+        }
+        guard !isCheckingStatus else { return }
+        isCheckingStatus = true
+        inlineBanner = nil
+        defer { isCheckingStatus = false }
+
+        do {
+            let result = try await repository
+                .checkPendingCharge(with: transactionDetails.accessCode)
+            await reactToPollResult(result)
+            if result.status != .success && result.status != .failed {
+                inlineBanner = Self.checkPendingFallbackMessage
+            }
+        } catch {
+            Logger.error("PWT checkPendingCharge from Check payment status failed: %@",
+                         arguments: error.localizedDescription)
+            inlineBanner = Self.checkPendingFallbackMessage
+        }
     }
 
     @MainActor
@@ -143,6 +180,7 @@ class BankTransferViewModel: ObservableObject {
 
         cancelTimers()
         confirmationElapsedSeconds = 0
+        inlineBanner = nil
 
         let displayName = BankTransferProviderCatalog.displayName(forSlug: slug)
         state = .loading(message: "Switching to \(displayName)…")
@@ -209,6 +247,9 @@ class BankTransferViewModel: ObservableObject {
             } catch {
                 Logger.error("PWT Pusher iteration failed: %@",
                              arguments: error.localizedDescription)
+                if !Task.isCancelled {
+                    await runPusherFallbackCheckIfTransferSeen()
+                }
                 return
             }
         }
@@ -216,6 +257,7 @@ class BankTransferViewModel: ObservableObject {
 
     @MainActor
     func processTransferUpdate(_ update: BankTransferTransactionUpdate) async {
+        inlineBanner = nil
         switch update.status {
 
         case .success:
@@ -260,6 +302,16 @@ class BankTransferViewModel: ObservableObject {
         }
     }
 
+    @MainActor
+    private func runPusherFallbackCheckIfTransferSeen() {
+        switch state {
+        case .confirmingPayment(_, .transferOnTheWay), .takingLongerThanExpected:
+            spawnRequeryTask()
+        default:
+            Logger.info("PWT: Pusher loop ended before the transfer was seen; no fallback check")
+        }
+    }
+
     // MARK: - State transition helpers
     @MainActor
     private func transitionToConfirming(_ details: BankTransferDetails,
@@ -293,12 +345,16 @@ class BankTransferViewModel: ObservableObject {
 
     // MARK: - Helpers
 
+    @MainActor
     private func reactToPollResult(_ result: ChargeCardTransaction) async {
         switch result.status {
         case .success:
             cancelTimers()
             chargeContainer.processSuccessfulTransaction(details: transactionDetails)
-        case .timeout, .pending, .failed:
+        case .failed:
+            cancelTimers()
+            state = .error(ChargeError(message: result.message ?? Self.failedFallbackMessage))
+        case .timeout, .pending:
             break
         default:
             break

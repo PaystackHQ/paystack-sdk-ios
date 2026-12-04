@@ -20,10 +20,23 @@ struct CardRedirectView: View {
     }
 
     var body: some View {
-        if viewModel.displayWebview {
-            webview
-        } else {
-            authenticationInitializationView
+        Group {
+            if viewModel.isCheckingStatus {
+                LoadingView(message: CardRedirectViewModel.checkingStatusMessage)
+            } else if viewModel.displayWebview {
+                webview
+            } else {
+                authenticationInitializationView
+            }
+        }
+        .closeButtonOverride(closeButtonOverride)
+    }
+
+    private var closeButtonOverride: CloseButtonOverride? {
+        guard viewModel.displayWebview || viewModel.isCheckingStatus else { return nil }
+        let redirectViewModel = viewModel
+        return CloseButtonOverride(id: redirectViewModel.closeOverrideId) {
+            Task { await redirectViewModel.userTappedCloseWebView() }
         }
     }
 
@@ -43,6 +56,10 @@ struct CardRedirectView: View {
         VStack(spacing: .triplePadding) {
             Image.redirectIcon
             titleText
+            if let inlineBanner = viewModel.inlineBanner {
+                InlineBannerView(text: inlineBanner)
+                    .padding(.horizontal, .doublePadding)
+            }
             primaryButton
             cancelButton
         }

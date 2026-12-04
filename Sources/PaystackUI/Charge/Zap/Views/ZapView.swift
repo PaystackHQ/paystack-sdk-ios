@@ -25,7 +25,10 @@ struct ZapView: View {
                 ZapPaymentView(
                     details: details,
                     remainingSeconds: viewModel.remainingSeconds,
-                    onChangePaymentMethod: viewModel.userTappedChangePaymentMethod)
+                    onChangePaymentMethod: viewModel.userTappedChangePaymentMethod,
+                    inlineBanner: viewModel.inlineBanner,
+                    isCheckingStatus: viewModel.isCheckingStatus,
+                    onICompletedPayment: { Task { await viewModel.userTappedICompletedPayment() } })
             case .sessionExpired:
                 ZapSessionExpiredView(
                     message: ZapViewModel.sessionExpiredCopy,

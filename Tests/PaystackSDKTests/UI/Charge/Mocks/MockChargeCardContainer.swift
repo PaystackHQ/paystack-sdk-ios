@@ -9,6 +9,7 @@ class MockChargeCardContainer: ChargeCardContainer {
     var switchedToTestMode = false
     var transactionResponse: ChargeCardTransaction?
     var transactionError: ChargeError?
+    private(set) var processTransactionResponseCallCount = 0
 
     func restartCardPayment() {
         cardPaymentRestarted = true
@@ -19,6 +20,7 @@ class MockChargeCardContainer: ChargeCardContainer {
     }
 
     func processTransactionResponse(_ response: ChargeCardTransaction) {
+        processTransactionResponseCallCount += 1
         transactionResponse = response
     }
 
