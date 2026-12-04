@@ -9,6 +9,8 @@ protocol ZapRepository {
 
     func listenForZapResponse(onChannel channelName: String)
         async throws -> ChargeCardTransaction
+
+    func checkPendingCharge(accessCode: String) async throws -> ChargeCardTransaction
 }
 
 struct ZapRepositoryImplementation: ZapRepository {
@@ -32,6 +34,12 @@ struct ZapRepositoryImplementation: ZapRepository {
         async throws -> ChargeCardTransaction {
         let response = try await paystack
             .listenForZapResponse(onChannel: channelName).async()
+        return ChargeCardTransaction.from(response)
+    }
+
+    func checkPendingCharge(accessCode: String) async throws -> ChargeCardTransaction {
+        let response = try await paystack
+            .checkPendingCharge(forAccessCode: accessCode).async()
         return ChargeCardTransaction.from(response)
     }
 }

@@ -778,6 +778,179 @@ final class BankTransferViewModelTests: XCTestCase {
         XCTAssertEqual(serviceUnderTest.state,
                        .error(ChargeError(error: expectedError)))
     }
+
+    func testCheckPaymentStatusFromConfirmingCallsCheckPendingChargeAndRoutesSuccess() async {
+        serviceUnderTest.state = .confirmingPayment(.example, phase: .waitingForCredit)
+        mockRepository.expectedChargeCardTransaction = ChargeCardTransaction(status: .success)
+
+        await serviceUnderTest.userTappedCheckPaymentStatus()
+
+        XCTAssertEqual(mockRepository.checkPendingChargeCallCount, 1)
+        XCTAssertEqual(mockRepository.pendingChargeAccessCode,
+                       serviceUnderTest.transactionDetails.accessCode)
+        XCTAssertTrue(mockChargeContainer.transactionSuccessful)
+        XCTAssertNil(serviceUnderTest.inlineBanner)
+        XCTAssertFalse(serviceUnderTest.isCheckingStatus)
+    }
+
+    func testCheckPaymentStatusFromTakingLongerRoutesSuccess() async {
+        serviceUnderTest.state = .takingLongerThanExpected(.example)
+        mockRepository.expectedChargeCardTransaction = ChargeCardTransaction(status: .success)
+
+        await serviceUnderTest.userTappedCheckPaymentStatus()
+
+        XCTAssertEqual(mockRepository.checkPendingChargeCallCount, 1)
+        XCTAssertTrue(mockChargeContainer.transactionSuccessful)
+    }
+
+    func testCheckPaymentStatusWithPendingKeepsStateAndShowsBanner() async {
+        let state: BankTransferState = .confirmingPayment(.example, phase: .transferOnTheWay)
+        serviceUnderTest.state = state
+        mockRepository.expectedChargeCardTransaction = ChargeCardTransaction(status: .pending)
+
+        await serviceUnderTest.userTappedCheckPaymentStatus()
+
+        XCTAssertEqual(serviceUnderTest.state, state)
+        XCTAssertEqual(serviceUnderTest.inlineBanner,
+                       BankTransferViewModel.checkPendingFallbackMessage)
+    }
+
+    func testCheckPaymentStatusWhenRequestFailsKeepsStateAndShowsBanner() async {
+        let state: BankTransferState = .takingLongerThanExpected(.example)
+        serviceUnderTest.state = state
+        mockRepository.expectedErrorResponse = PaystackError.technical
+
+        await serviceUnderTest.userTappedCheckPaymentStatus()
+
+        XCTAssertEqual(serviceUnderTest.state, state)
+        XCTAssertEqual(serviceUnderTest.inlineBanner,
+                       BankTransferViewModel.checkPendingFallbackMessage)
+        XCTAssertFalse(serviceUnderTest.isCheckingStatus)
+    }
+
+    func testCheckPaymentStatusFromOtherStatesDoesNothing() async {
+        let otherStates: [BankTransferState] = [
+            .loading(),
+            .awaitingPayment(.example),
+            .refundInitiated(.example, message: "Refund"),
+            .delayedConfirmation(.example)
+        ]
+        for state in otherStates {
+            serviceUnderTest.state = state
+            await serviceUnderTest.userTappedCheckPaymentStatus()
+        }
+
+        XCTAssertEqual(mockRepository.checkPendingChargeCallCount, 0)
+    }
+
+    @MainActor func testBackToAccountNumberClearsBanner() {
+        serviceUnderTest.state = .takingLongerThanExpected(.example)
+        serviceUnderTest.inlineBanner = BankTransferViewModel.checkPendingFallbackMessage
+
+        serviceUnderTest.userTappedBackToAccountNumber()
+
+        XCTAssertNil(serviceUnderTest.inlineBanner)
+    }
+
+    func testCheckPaymentStatusWithFailedSetsErrorWithApiMessage() async {
+        serviceUnderTest.state = .confirmingPayment(.example, phase: .waitingForCredit)
+        mockRepository.expectedChargeCardTransaction =
+            ChargeCardTransaction(status: .failed, message: "Transfer failed")
+
+        await serviceUnderTest.userTappedCheckPaymentStatus()
+
+        XCTAssertEqual(serviceUnderTest.state, .error(ChargeError(message: "Transfer failed")))
+        XCTAssertNil(serviceUnderTest.inlineBanner)
+    }
+
+    func testCheckPaymentStatusWithFailedFallsBackToDefaultMessage() async {
+        serviceUnderTest.state = .takingLongerThanExpected(.example)
+        mockRepository.expectedChargeCardTransaction = ChargeCardTransaction(status: .failed)
+
+        await serviceUnderTest.userTappedCheckPaymentStatus()
+
+        XCTAssertEqual(serviceUnderTest.state,
+                       .error(ChargeError(message: BankTransferViewModel.failedFallbackMessage)))
+    }
+
+    func testIveSentTheMoneyWithFailedCheckSetsErrorState() async {
+        mockRepository.expectedBankTransferDetails = .example
+        await serviceUnderTest.provisionVirtualAccount()
+        serviceUnderTest.confirmationWindowSeconds = 0
+        mockRepository.expectedChargeCardTransaction =
+            ChargeCardTransaction(status: .failed, message: "Transfer failed")
+
+        await serviceUnderTest.userTappedIveSentTheMoney()
+
+        XCTAssertEqual(serviceUnderTest.state, .error(ChargeError(message: "Transfer failed")))
+    }
+
+    func testRequeryStatusWithFailedPollSetsErrorState() async {
+        mockRepository.expectedBankTransferDetails = .example
+        await serviceUnderTest.provisionVirtualAccount()
+        mockRepository.expectedChargeCardTransaction =
+            ChargeCardTransaction(status: .failed, message: "Transfer failed")
+
+        await serviceUnderTest.processTransferUpdate(
+            .init(status: .requery, message: nil,
+                  reference: nil, transactionId: nil))
+        try? await Task.sleep(nanoseconds: 100_000_000)
+
+        XCTAssertEqual(serviceUnderTest.state, .error(ChargeError(message: "Transfer failed")))
+    }
+
+    func testCheckPaymentStatusWithTimeoutKeepsState() async {
+        let state: BankTransferState = .confirmingPayment(.example, phase: .waitingForCredit)
+        serviceUnderTest.state = state
+        mockRepository.expectedChargeCardTransaction = ChargeCardTransaction(status: .timeout)
+
+        await serviceUnderTest.userTappedCheckPaymentStatus()
+
+        XCTAssertEqual(serviceUnderTest.state, state)
+    }
+
+    func testListenLoopErrorAfterTransferSeenRunsOneStatusCheck() async {
+        mockRepository.expectedBankTransferDetails = .example
+        mockRepository.expectedListenForTransferResponses = [
+            .init(status: .creditRequestReceived, message: nil,
+                  reference: nil, transactionId: nil)
+        ]
+        mockRepository.expectedListenForTransferError = PaystackError.technical
+        mockRepository.expectedChargeCardTransaction = ChargeCardTransaction(status: .success)
+
+        await serviceUnderTest.provisionVirtualAccount()
+        await waitUntil { self.mockChargeContainer.transactionSuccessful }
+
+        XCTAssertEqual(mockRepository.checkPendingChargeCallCount, 1)
+    }
+
+    func testListenLoopErrorAfterTransferSeenWithFailedCheckSetsErrorState() async {
+        mockRepository.expectedBankTransferDetails = .example
+        mockRepository.expectedListenForTransferResponses = [
+            .init(status: .creditRequestReceived, message: nil,
+                  reference: nil, transactionId: nil)
+        ]
+        mockRepository.expectedListenForTransferError = PaystackError.technical
+        mockRepository.expectedChargeCardTransaction =
+            ChargeCardTransaction(status: .failed, message: "Transfer failed")
+
+        await serviceUnderTest.provisionVirtualAccount()
+        try? await Task.sleep(nanoseconds: 200_000_000)
+
+        XCTAssertEqual(serviceUnderTest.state, .error(ChargeError(message: "Transfer failed")))
+    }
+
+    func testListenLoopErrorBeforeTransferSeenDoesNotCheck() async {
+        mockRepository.expectedBankTransferDetails = .example
+        mockRepository.expectedListenForTransferError = PaystackError.technical
+        mockRepository.expectedChargeCardTransaction = ChargeCardTransaction(status: .success)
+
+        await serviceUnderTest.provisionVirtualAccount()
+        try? await Task.sleep(nanoseconds: 200_000_000)
+
+        XCTAssertEqual(mockRepository.checkPendingChargeCallCount, 0)
+        XCTAssertFalse(mockChargeContainer.transactionSuccessful)
+    }
 }
 
 private extension BankTransferConfig {

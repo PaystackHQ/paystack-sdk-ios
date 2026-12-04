@@ -10,6 +10,9 @@ struct ZapPaymentView: View {
     let details: ZapDetails
     let remainingSeconds: Int
     let onChangePaymentMethod: () -> Void
+    var inlineBanner: String?
+    var isCheckingStatus: Bool = false
+    var onICompletedPayment: () -> Void = {}
 
     @Environment(\.displayAudience)
     private var displayAudience
@@ -39,6 +42,10 @@ struct ZapPaymentView: View {
                     .visible(for: .zapQRCode)
 
                 expiresInRow
+
+                if let inlineBanner {
+                    InlineBannerView(text: inlineBanner)
+                }
 
                 actionButtons
             }
@@ -84,6 +91,10 @@ struct ZapPaymentView: View {
                 .buttonStyle(PrimaryButtonStyle(showLoading: false))
                 .visible(for: .zapOpenAppButton)
 
+            Button("I've completed payment", action: onICompletedPayment)
+                .buttonStyle(SecondaryButtonStyle(showLoading: isCheckingStatus))
+                .disabled(isCheckingStatus)
+
             Button("Change payment method", action: onChangePaymentMethod)
                 .foregroundColor(.contentSecondary)
                 .font(.body14M)
@@ -122,6 +133,13 @@ struct ZapPaymentView_Previews: PreviewProvider {
                            onChangePaymentMethod: {})
                 .environment(\.displayAudience, .merchantFacing)
                 .previewDisplayName("Final 60s — countdown warning colour")
+
+            ZapPaymentView(details: .example,
+                           remainingSeconds: 180,
+                           onChangePaymentMethod: {},
+                           inlineBanner: ZapViewModel.checkPendingFallbackMessage)
+                .environment(\.displayAudience, .customerFacing)
+                .previewDisplayName("After a status check that couldn't confirm")
         }
     }
 }

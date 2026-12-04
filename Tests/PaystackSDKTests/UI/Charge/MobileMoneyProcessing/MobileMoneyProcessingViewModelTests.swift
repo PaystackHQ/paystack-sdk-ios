@@ -132,6 +132,51 @@ final class MobileMoneyProcessingViewModelTests: XCTestCase {
         XCTAssertEqual(serviceUnderTest.authorizationPromptText,
                        "Please authorize the payment with MTN on your phone")
     }
+
+    func testCheckTransactionStatusWithinIntervalMakesOneRequest() async {
+        mockRepository.expectedChargeCardTransaction = ChargeCardTransaction(status: .pending)
+        let firstCheck = expectation(description: "first check reaches the container")
+        mockContainer.onProcessTransactionResponse = { firstCheck.fulfill() }
+
+        serviceUnderTest.checkTransactionStatus()
+        await fulfillment(of: [firstCheck], timeout: 1.0)
+        mockContainer.onProcessTransactionResponse = nil
+
+        serviceUnderTest.checkTransactionStatus()
+        serviceUnderTest.checkTransactionStatus()
+        try? await Task.sleep(nanoseconds: 100_000_000)
+
+        XCTAssertEqual(mockRepository.checkPendingChargeCallCount, 1)
+    }
+
+    func testCheckTransactionStatusAfterIntervalMakesAnotherRequest() async {
+        serviceUnderTest.statusCheckIntervalSeconds = 0
+        mockRepository.expectedChargeCardTransaction = ChargeCardTransaction(status: .pending)
+
+        serviceUnderTest.checkTransactionStatus()
+        await waitUntil { self.mockContainer.transactionResponse != nil }
+        serviceUnderTest.checkTransactionStatus()
+        await waitUntil { self.mockRepository.checkPendingChargeCallCount == 2 }
+
+        XCTAssertEqual(mockRepository.checkPendingChargeCallCount, 2)
+    }
+
+    func testCheckTransactionStatusDoesNotOverlapAnInFlightRequest() async {
+        serviceUnderTest.statusCheckIntervalSeconds = 0
+        mockRepository.holdCheckPendingCharge = true
+
+        serviceUnderTest.checkTransactionStatus()
+        await waitUntil { self.mockRepository.isHoldingCheckPendingCharge }
+        serviceUnderTest.checkTransactionStatus()
+        serviceUnderTest.checkTransactionStatus()
+
+        XCTAssertEqual(mockRepository.checkPendingChargeCallCount, 1)
+
+        let processed = expectation(description: "held check completes")
+        mockContainer.onProcessTransactionResponse = { processed.fulfill() }
+        mockRepository.resumeHeldCheckPendingCharge(with: ChargeCardTransaction(status: .pending))
+        await fulfillment(of: [processed], timeout: 1.0)
+    }
 }
 
 private extension MobileMoneyTransaction {

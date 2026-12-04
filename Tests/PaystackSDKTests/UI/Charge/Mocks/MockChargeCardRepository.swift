@@ -19,6 +19,29 @@ class MockChargeCardRepository: ChargeCardRepository {
     var redirectTranactionId: Int?
     var pendingChargeAccessCode: String?
 
+    var expectedCheckPendingTransaction: ChargeCardTransaction?
+    var expectedCheckPendingError: Error?
+    private(set) var checkPendingChargeCallCount = 0
+    private(set) var listenFor3DSCallCount = 0
+
+    var holdListenFor3DS = false
+    private var heldListenFor3DS: CheckedContinuation<ChargeCardTransaction, Error>?
+    var isHoldingListenFor3DS: Bool { heldListenFor3DS != nil }
+
+    var holdCheckPendingCharge = false
+    private var heldCheckPendingCharge: CheckedContinuation<ChargeCardTransaction, Error>?
+    var isHoldingCheckPendingCharge: Bool { heldCheckPendingCharge != nil }
+
+    func resumeHeldListenFor3DS(with result: ChargeCardTransaction) {
+        heldListenFor3DS?.resume(returning: result)
+        heldListenFor3DS = nil
+    }
+
+    func resumeHeldCheckPendingCharge(with result: ChargeCardTransaction) {
+        heldCheckPendingCharge?.resume(returning: result)
+        heldCheckPendingCharge = nil
+    }
+
     func submitCardDetails(_ card: CardCharge, publicEncryptionKey: String,
                            accessCode: String) async throws -> ChargeCardTransaction {
         cardDetailsSubmitted = (card, accessCode, publicEncryptionKey)
@@ -59,12 +82,26 @@ class MockChargeCardRepository: ChargeCardRepository {
     }
 
     func listenFor3DS(for transactionId: Int) async throws -> ChargeCardTransaction {
+        listenFor3DSCallCount += 1
         self.redirectTranactionId = transactionId
+        if holdListenFor3DS {
+            return try await withCheckedThrowingContinuation { heldListenFor3DS = $0 }
+        }
         return try await mockedResponse()
     }
 
     func checkPendingCharge(with accessCode: String) async throws -> ChargeCardTransaction {
+        checkPendingChargeCallCount += 1
         pendingChargeAccessCode = accessCode
+        if holdCheckPendingCharge {
+            return try await withCheckedThrowingContinuation { heldCheckPendingCharge = $0 }
+        }
+        if let expectedCheckPendingError {
+            throw expectedCheckPendingError
+        }
+        if let expectedCheckPendingTransaction {
+            return expectedCheckPendingTransaction
+        }
         return try await mockedResponse()
     }
 

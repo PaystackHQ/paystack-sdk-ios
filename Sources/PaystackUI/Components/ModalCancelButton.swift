@@ -7,11 +7,14 @@ struct ModalCancelButton: ViewModifier {
     var confirmationDialogDisplayed = false
 
     var displayConfirmationDialog: Bool
+    var overrideAction: (() -> Void)?
     var onCancellation: () -> Void
 
     init(displayConfirmationDialog: Bool,
+         overrideAction: (() -> Void)? = nil,
          onCancellation: @escaping () -> Void) {
         self.displayConfirmationDialog = displayConfirmationDialog
+        self.overrideAction = overrideAction
         self.onCancellation = onCancellation
     }
 
@@ -40,6 +43,10 @@ struct ModalCancelButton: ViewModifier {
     }
 
     private func closeButtonTapped() {
+        if let overrideAction {
+            overrideAction()
+            return
+        }
         if displayConfirmationDialog {
             confirmationDialogDisplayed = true
         } else {
@@ -54,9 +61,11 @@ extension View {
     @ViewBuilder
     func modalCancelButton(shouldDisplay: Bool = true,
                            showConfirmation: Bool = true,
+                           overrideAction: (() -> Void)? = nil,
                            onCancelled: @escaping () -> Void) -> some View {
         if shouldDisplay {
             self.modifier(ModalCancelButton(displayConfirmationDialog: showConfirmation,
+                                            overrideAction: overrideAction,
                                             onCancellation: onCancelled))
         } else {
             self

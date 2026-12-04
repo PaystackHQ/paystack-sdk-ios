@@ -14,6 +14,9 @@ struct BankTransferConfirmingView: View {
     let elapsedSeconds: Int
     let onBackToAccountNumber: () -> Void
     let onChangePaymentMethod: () -> Void
+    var inlineBanner: String?
+    var isCheckingStatus: Bool = false
+    var onCheckPaymentStatus: () -> Void = {}
 
     private var receivedByBackend: Bool {
         phase == .transferOnTheWay
@@ -52,6 +55,14 @@ struct BankTransferConfirmingView: View {
             Button("Please wait \(formattedRemaining) minutes", action: {})
                 .buttonStyle(PrimaryButtonStyle(showLoading: false))
                 .disabled(true)
+
+            if let inlineBanner {
+                InlineBannerView(text: inlineBanner)
+            }
+
+            Button("Check payment status", action: onCheckPaymentStatus)
+                .buttonStyle(SecondaryButtonStyle(showLoading: isCheckingStatus))
+                .disabled(isCheckingStatus)
 
             Button("Back to account number", action: onBackToAccountNumber)
                 .foregroundColor(.contentSecondary)

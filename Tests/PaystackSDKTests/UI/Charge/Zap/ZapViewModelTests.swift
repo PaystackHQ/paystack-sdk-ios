@@ -276,6 +276,170 @@ final class ZapViewModelTests: XCTestCase {
             XCTFail("Expected .awaitingPayment, got \(serviceUnderTest.state)")
         }
     }
+
+    private func startAwaitingPayment() async {
+        mockRepository.expectedMandateResponse = .example
+        await serviceUnderTest.initiateMandate()
+    }
+
+    func testICompletedPaymentChecksChargeWithTransactionAccessCode() async {
+        await startAwaitingPayment()
+        mockRepository.expectedCheckPendingTransaction = ChargeCardTransaction(status: .pending)
+
+        await serviceUnderTest.userTappedICompletedPayment()
+
+        XCTAssertEqual(mockRepository.checkPendingChargeCallCount, 1)
+        XCTAssertEqual(mockRepository.lastCheckedAccessCode,
+                       serviceUnderTest.transactionDetails.accessCode)
+        XCTAssertFalse(serviceUnderTest.isCheckingStatus)
+    }
+
+    func testICompletedPaymentWithSuccessRoutesToContainer() async {
+        await startAwaitingPayment()
+        mockRepository.expectedCheckPendingTransaction = ChargeCardTransaction(status: .success)
+
+        await serviceUnderTest.userTappedICompletedPayment()
+
+        XCTAssertEqual(mockChargeContainer.processSuccessfulTransactionCallCount, 1)
+        XCTAssertNil(serviceUnderTest.inlineBanner)
+    }
+
+    func testICompletedPaymentWithFailedSetsErrorState() async {
+        await startAwaitingPayment()
+        mockRepository.expectedCheckPendingTransaction =
+            ChargeCardTransaction(status: .failed, message: "Bank declined")
+
+        await serviceUnderTest.userTappedICompletedPayment()
+
+        XCTAssertEqual(serviceUnderTest.state, .error(ChargeError(message: "Bank declined")))
+    }
+
+    func testICompletedPaymentWithPendingShowsBannerAndKeepsWaiting() async {
+        await startAwaitingPayment()
+        let stateBefore = serviceUnderTest.state
+        mockRepository.expectedCheckPendingTransaction = ChargeCardTransaction(status: .pending)
+
+        await serviceUnderTest.userTappedICompletedPayment()
+
+        XCTAssertEqual(serviceUnderTest.state, stateBefore)
+        XCTAssertEqual(serviceUnderTest.inlineBanner, ZapViewModel.checkPendingFallbackMessage)
+        XCTAssertFalse(mockChargeContainer.transactionSuccessful)
+    }
+
+    func testICompletedPaymentWhenCheckFailsShowsBannerAndKeepsWaiting() async {
+        await startAwaitingPayment()
+        let stateBefore = serviceUnderTest.state
+        mockRepository.expectedCheckPendingError = PaystackError.technical
+
+        await serviceUnderTest.userTappedICompletedPayment()
+
+        XCTAssertEqual(serviceUnderTest.state, stateBefore)
+        XCTAssertEqual(serviceUnderTest.inlineBanner, ZapViewModel.checkPendingFallbackMessage)
+    }
+
+    func testICompletedPaymentOutsideAwaitingPaymentDoesNothing() async {
+        await serviceUnderTest.userTappedICompletedPayment()
+
+        XCTAssertEqual(mockRepository.checkPendingChargeCallCount, 0)
+    }
+
+    func testLatePusherSuccessAfterManualSuccessIsIgnored() async {
+        mockRepository.holdListenForZapResponse = true
+        await startAwaitingPayment()
+        await waitUntil { self.mockRepository.isHoldingListen }
+
+        mockRepository.expectedCheckPendingTransaction = ChargeCardTransaction(status: .success)
+        await serviceUnderTest.userTappedICompletedPayment()
+
+        mockRepository.resumeHeldListen(with: ChargeCardTransaction(status: .success))
+        try? await Task.sleep(nanoseconds: 100_000_000)
+
+        XCTAssertEqual(mockChargeContainer.processSuccessfulTransactionCallCount, 1)
+    }
+
+    func testInitiateMandateClearsBanner() async {
+        await startAwaitingPayment()
+        mockRepository.expectedCheckPendingTransaction = ChargeCardTransaction(status: .pending)
+        await serviceUnderTest.userTappedICompletedPayment()
+        XCTAssertNotNil(serviceUnderTest.inlineBanner)
+
+        await serviceUnderTest.initiateMandate()
+
+        XCTAssertNil(serviceUnderTest.inlineBanner)
+    }
+
+    private func makeServiceWithOneSecondWindow() {
+        ZapViewModel.mandateWindowSeconds = 1
+        serviceUnderTest = ZapViewModel(chargeContainer: mockChargeContainer,
+                                        transactionDetails: .example,
+                                        config: .example,
+                                        repository: mockRepository)
+    }
+
+    func testCountdownExpiryWithSuccessfulCheckResolvesInsteadOfExpiring() async throws {
+        makeServiceWithOneSecondWindow()
+        mockRepository.expectedCheckPendingTransaction = ChargeCardTransaction(status: .success)
+        await startAwaitingPayment()
+
+        try await Task.sleep(nanoseconds: 1_400_000_000)
+
+        XCTAssertEqual(mockRepository.checkPendingChargeCallCount, 1)
+        XCTAssertTrue(mockChargeContainer.transactionSuccessful)
+        XCTAssertNotEqual(serviceUnderTest.state, .sessionExpired)
+    }
+
+    func testCountdownExpiryWithFailedCheckSetsErrorState() async throws {
+        makeServiceWithOneSecondWindow()
+        mockRepository.expectedCheckPendingTransaction =
+            ChargeCardTransaction(status: .failed, message: "Bank declined")
+        await startAwaitingPayment()
+
+        try await Task.sleep(nanoseconds: 1_400_000_000)
+
+        XCTAssertEqual(serviceUnderTest.state, .error(ChargeError(message: "Bank declined")))
+    }
+
+    func testCountdownExpiryWithPendingCheckExpiresAsBefore() async throws {
+        makeServiceWithOneSecondWindow()
+        mockRepository.expectedCheckPendingTransaction = ChargeCardTransaction(status: .pending)
+        await startAwaitingPayment()
+
+        try await Task.sleep(nanoseconds: 1_400_000_000)
+
+        XCTAssertEqual(mockRepository.checkPendingChargeCallCount, 1)
+        XCTAssertEqual(serviceUnderTest.state, .sessionExpired)
+    }
+
+    func testRetryAfterExpiryWithSuccessfulCheckDoesNotCreateNewMandate() async {
+        ZapViewModel.mandateWindowSeconds = 60
+        serviceUnderTest.state = .sessionExpired
+        mockRepository.expectedMandateResponse = .example
+        mockRepository.expectedCheckPendingTransaction = ChargeCardTransaction(status: .success)
+
+        await serviceUnderTest.retryAfterExpiry()
+
+        XCTAssertEqual(mockRepository.initiateZapMandateCallCount, 0)
+        XCTAssertEqual(mockChargeContainer.processSuccessfulTransactionCallCount, 1)
+    }
+
+    func testRetryAfterExpiryWithPendingCheckCreatesNewMandateAsBefore() async {
+        ZapViewModel.mandateWindowSeconds = 60
+        serviceUnderTest = ZapViewModel(chargeContainer: mockChargeContainer,
+                                        transactionDetails: .example,
+                                        config: .example,
+                                        repository: mockRepository)
+        serviceUnderTest.state = .sessionExpired
+        mockRepository.expectedMandateResponse = .example
+        mockRepository.expectedCheckPendingTransaction = ChargeCardTransaction(status: .pending)
+
+        await serviceUnderTest.retryAfterExpiry()
+
+        XCTAssertEqual(mockRepository.checkPendingChargeCallCount, 1)
+        XCTAssertEqual(mockRepository.initiateZapMandateCallCount, 1)
+        guard case .awaitingPayment = serviceUnderTest.state else {
+            return XCTFail("Expected .awaitingPayment after retry, got \(serviceUnderTest.state)")
+        }
+    }
 }
 
 // MARK: - Fixtures

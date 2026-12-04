@@ -35,13 +35,19 @@ struct BankTransferView: View {
                     confirmationWindowSeconds: viewModel.confirmationWindowSeconds,
                     elapsedSeconds: viewModel.confirmationElapsedSeconds,
                     onBackToAccountNumber: viewModel.userTappedBackToAccountNumber,
-                    onChangePaymentMethod: viewModel.userTappedChangePaymentMethod)
+                    onChangePaymentMethod: viewModel.userTappedChangePaymentMethod,
+                    inlineBanner: viewModel.inlineBanner,
+                    isCheckingStatus: viewModel.isCheckingStatus,
+                    onCheckPaymentStatus: { Task { await viewModel.userTappedCheckPaymentStatus() } })
             case .takingLongerThanExpected(let details):
                 BankTransferTakingLongerView(
                     details: details,
                     onGetHelp: viewModel.userTappedGetHelp,
                     onBackToAccountNumber: viewModel.userTappedBackToAccountNumber,
-                    onChangePaymentMethod: viewModel.userTappedChangePaymentMethod)
+                    onChangePaymentMethod: viewModel.userTappedChangePaymentMethod,
+                    inlineBanner: viewModel.inlineBanner,
+                    isCheckingStatus: viewModel.isCheckingStatus,
+                    onCheckPaymentStatus: { Task { await viewModel.userTappedCheckPaymentStatus() } })
             case .delayedConfirmation:
                 BankTransferDelayedConfirmationView(
                     supportEmail: "support@paystack.com",
