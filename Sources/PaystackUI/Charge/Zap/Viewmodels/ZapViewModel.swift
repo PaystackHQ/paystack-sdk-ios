@@ -8,6 +8,9 @@ class ZapViewModel: ObservableObject {
     static var failedFallbackMessage = "Something went wrong"
     static var sessionExpiredCopy =
         "Your Zap payment session has timed out. Tap below to try again."
+    static var checkPendingFallbackMessage =
+        "We couldn't confirm your payment yet — please try again in a moment"
+    static var checkingPaymentMessage = "Checking your payment"
 
     let chargeContainer: ChargeContainer
     let repository: ZapRepository
@@ -20,8 +23,16 @@ class ZapViewModel: ObservableObject {
     @Published
     var remainingSeconds: Int = ZapViewModel.mandateWindowSeconds
 
+    @Published
+    var isCheckingStatus = false
+
+    @Published
+    var inlineBanner: String?
+
     private var mandateTimerTask: Task<Void, Never>?
     private var pusherTask: Task<Void, Never>?
+
+    private var hasResolved = false
 
     init(chargeContainer: ChargeContainer,
          transactionDetails: VerifyAccessCode,
@@ -40,6 +51,8 @@ class ZapViewModel: ObservableObject {
 
     @MainActor
     func initiateMandate() async {
+        hasResolved = false
+        inlineBanner = nil
         state = .loading(message: "Setting up your Zap payment")
         do {
             let response = try await repository.initiateZapMandate(
@@ -62,8 +75,37 @@ class ZapViewModel: ObservableObject {
 
     @MainActor
     func retryAfterExpiry() async {
+        state = .loading(message: Self.checkingPaymentMessage)
+        if let result = try? await repository.checkPendingCharge(
+            accessCode: transactionDetails.accessCode),
+           result.status == .success {
+            await resolve(with: result)
+            return
+        }
         remainingSeconds = Self.mandateWindowSeconds
         await initiateMandate()
+    }
+
+    @MainActor
+    func userTappedICompletedPayment() async {
+        guard case .awaitingPayment = state, !hasResolved, !isCheckingStatus else { return }
+        isCheckingStatus = true
+        inlineBanner = nil
+        defer { isCheckingStatus = false }
+
+        do {
+            let result = try await repository.checkPendingCharge(
+                accessCode: transactionDetails.accessCode)
+            if Self.isTerminal(result.status) {
+                await resolve(with: result)
+            } else {
+                showCheckPendingBannerIfStillWaiting()
+            }
+        } catch {
+            Logger.error("Zap checkPendingCharge failed: %@",
+                         arguments: error.localizedDescription)
+            showCheckPendingBannerIfStillWaiting()
+        }
     }
 
     @MainActor
@@ -87,12 +129,24 @@ class ZapViewModel: ObservableObject {
                 }
             }
             guard let self, !Task.isCancelled else { return }
-            await MainActor.run {
-                if case .awaitingPayment = self.state {
-                    self.state = .sessionExpired
-                    self.cancelTimers()
-                }
-            }
+            await self.checkStatusBeforeExpiring()
+        }
+    }
+
+    @MainActor
+    private func checkStatusBeforeExpiring() async {
+        guard case .awaitingPayment = state, !hasResolved else { return }
+        state = .loading(message: Self.checkingPaymentMessage)
+
+        let result = try? await repository.checkPendingCharge(
+            accessCode: transactionDetails.accessCode)
+        guard !Task.isCancelled, !hasResolved else { return }
+
+        if let result, Self.isTerminal(result.status) {
+            await resolve(with: result)
+        } else {
+            state = .sessionExpired
+            cancelTimers()
         }
     }
 
@@ -106,12 +160,42 @@ class ZapViewModel: ObservableObject {
             do {
                 let update = try await self.repository
                     .listenForZapResponse(onChannel: channel)
-                await self.processTransactionUpdate(update)
+                await self.handlePusherUpdate(update)
             } catch {
                 Logger.error("Zap Pusher await failed: %@",
                              arguments: error.localizedDescription)
             }
         }
+    }
+
+    @MainActor
+    private func handlePusherUpdate(_ update: ChargeCardTransaction) async {
+        guard !hasResolved else {
+            Logger.info("Zap: ignoring Pusher update after the payment was resolved")
+            return
+        }
+        if Self.isTerminal(update.status) {
+            hasResolved = true
+        }
+        await processTransactionUpdate(update)
+    }
+
+    @MainActor
+    private func resolve(with result: ChargeCardTransaction) async {
+        guard !hasResolved else { return }
+        hasResolved = true
+        inlineBanner = nil
+        await processTransactionUpdate(result)
+    }
+
+    @MainActor
+    private func showCheckPendingBannerIfStillWaiting() {
+        guard case .awaitingPayment = state, !hasResolved else { return }
+        inlineBanner = Self.checkPendingFallbackMessage
+    }
+
+    private static func isTerminal(_ status: TransactionStatus) -> Bool {
+        status == .success || status == .failed
     }
 
     @MainActor

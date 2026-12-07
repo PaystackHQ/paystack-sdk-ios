@@ -9,6 +9,11 @@ class MobileMoneyProcessingViewModel: ObservableObject {
     @Published
     var counter = 0
 
+    var statusCheckIntervalSeconds: TimeInterval = 5
+
+    private var isCheckingStatus = false
+    private var lastStatusCheck: Date?
+
     init(container: MobileMoneyContainer,
          mobileMoneyTransaction: MobileMoneyTransaction,
          repository: ChargeMobileMoneyRepository = ChargeMobileMoneyRepositoryImplementation()) {
@@ -29,6 +34,13 @@ class MobileMoneyProcessingViewModel: ObservableObject {
     }
 
     func checkTransactionStatus() {
+        if isCheckingStatus { return }
+        if let lastStatusCheck,
+           Date().timeIntervalSince(lastStatusCheck) < statusCheckIntervalSeconds {
+            return
+        }
+        isCheckingStatus = true
+        lastStatusCheck = Date()
         Task {
             await checkPendingCharge()
         }
@@ -49,6 +61,7 @@ class MobileMoneyProcessingViewModel: ObservableObject {
 
     @MainActor
     private func checkPendingCharge() async {
+        defer { isCheckingStatus = false }
         do {
             let authenticationResult = try await repository.checkPendingCharge(
                 with: transactionDetails.accessCode)

@@ -18,6 +18,20 @@ class MockZapRepository: ZapRepository {
     private(set) var listenForZapResponseCallCount = 0
     private(set) var lastListenedChannel: String?
 
+    var expectedCheckPendingTransaction: ChargeCardTransaction?
+    var expectedCheckPendingError: Error?
+    private(set) var checkPendingChargeCallCount = 0
+    private(set) var lastCheckedAccessCode: String?
+
+    var holdListenForZapResponse = false
+    private var heldListen: CheckedContinuation<ChargeCardTransaction, Error>?
+    var isHoldingListen: Bool { heldListen != nil }
+
+    func resumeHeldListen(with result: ChargeCardTransaction) {
+        heldListen?.resume(returning: result)
+        heldListen = nil
+    }
+
     func initiateZapMandate(supportedBankId: Int,
                             transactionId: Int,
                             walletEmail: String) async throws -> ZapMandateResponse {
@@ -34,6 +48,10 @@ class MockZapRepository: ZapRepository {
         listenForZapResponseCallCount += 1
         lastListenedChannel = channelName
 
+        if holdListenForZapResponse {
+            return try await withCheckedThrowingContinuation { heldListen = $0 }
+        }
+
         if !expectedListenForZapResponses.isEmpty {
             return expectedListenForZapResponses.removeFirst()
         }
@@ -42,5 +60,17 @@ class MockZapRepository: ZapRepository {
             throw error
         }
         throw expectedErrorResponse ?? MockError.stubNotProvided
+    }
+
+    func checkPendingCharge(accessCode: String) async throws -> ChargeCardTransaction {
+        checkPendingChargeCallCount += 1
+        lastCheckedAccessCode = accessCode
+        if let expectedCheckPendingError {
+            throw expectedCheckPendingError
+        }
+        guard let response = expectedCheckPendingTransaction else {
+            throw MockError.stubNotProvided
+        }
+        return response
     }
 }

@@ -10,6 +10,9 @@ struct ChargeView: View {
     @EnvironmentObject
     var visibilityContainer: ViewVisibilityContainer
 
+    @State
+    private var closeButtonOverride: CloseButtonOverride?
+
     init(accessCode: String) {
         self._viewModel = StateObject(
             wrappedValue: ChargeViewModel(accessCode: accessCode))
@@ -50,7 +53,9 @@ struct ChargeView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color.surfacePrimary.ignoresSafeArea())
         .task(viewModel.verifyAccessCodeAndProceed)
+        .onPreferenceChange(CloseButtonOverrideKey.self) { closeButtonOverride = $0 }
         .modalCancelButton(showConfirmation: viewModel.displayCloseButtonConfirmation,
+                           overrideAction: closeButtonOverride?.action,
                            onCancelled: chargeCancelled)
     }
 
